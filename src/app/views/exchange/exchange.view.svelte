@@ -60,7 +60,7 @@
 
 <MainTmpl isShowHeader={false} isOverflowScroll={true}>
     {#snippet content()}
-        <div class="w-full flex flex-col pb-15">
+        <div class="w-full flex flex-col pb-nav-15">
             <ConnectionNotice classes="py-1"/>
             <div class="w-full flex flex-row justify-between text-slate-400 font-light text-xs-3 py-0.5">
                 <div class="flex flex-row justify-start items-center gap-2">

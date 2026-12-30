@@ -1,7 +1,7 @@
 import type {Market, PlanId} from "@shared";
 import {pro} from "./me.svelte";
 
-export type AccessSheet = 'pro' | 'key' | 'access' | 'restore' | 'restored' | 'revoked' | 'disable' | null;
+export type AccessSheet = 'pro' | 'key' | 'access' | 'restore' | 'restored' | 'revoked' | 'disable' | 'refunded' | 'webhook' | null;
 
 export const access = $state({
     sheet: null as AccessSheet,
@@ -41,7 +41,7 @@ export function accessBack(): void {
         access.sheet = 'pro';
     } else if (access.sheet === 'restore') {
         access.sheet = access.restoreFrom;
-    } else if (access.sheet === 'disable') {
+    } else if (access.sheet === 'disable' || access.sheet === 'webhook') {
         access.sheet = 'access';
     }
 }

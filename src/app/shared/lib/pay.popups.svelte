@@ -73,7 +73,7 @@
                     {#if !pay.receipt}
                         <Loader/>
                     {/if}
-                    {$_('OPEN_RECEIPT')}
+                    {$_('PAY_RECEIPT')}
                 </button>
                 <button type="button"
                         class="h-11 rounded-lg text-sm-4 bg-cyan-400 text-fort-100"

@@ -4,6 +4,7 @@ import {me, setMe} from "../store/me.svelte";
 import {syncPush} from "../../shared/services/pwa.service";
 import {onRevoked} from "../../shared/services/license.service";
 import {applyHit, loadSignals, signals, syncTariff} from "../store/signals.svelte";
+import {loadWebhook, resetWebhook} from "../store/webhook.svelte";
 import {showToast} from "../store/toasts.svelte";
 import {setConnection} from "../store/connection.svelte";
 import {WsService} from "../../shared/services/ws.service";
@@ -62,6 +63,8 @@ function getWebSocket() {
                 setMe(d);
                 syncTariff(wasPro, d.pro);
                 void syncPush();
+                if (d.pro) void loadWebhook();
+                else resetWebhook();
                 void checkRefunds();
             }
             if (msg?.t === "sig.hit" && msg.d) {

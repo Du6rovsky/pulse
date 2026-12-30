@@ -18,6 +18,7 @@ export function needPro(c: SignalConfig, ctx: ProContext): string | null {
     if (c.kind === 'strat' && !(c.stratId && FREE.strategies.includes(c.stratId))) {
         return `${strategyById(c.stratId)?.en} — в PRO`;
     }
+    if (c.webhook) return 'Webhook — в PRO';
     if (ctx.active >= FREE.signals) return 'Бесплатно — 1 активный сигнал';
     return null;
 }

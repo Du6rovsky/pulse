@@ -5,6 +5,7 @@
         value?: boolean;
         label?: string;
         labelledby?: string;
+        disabled?: boolean;
         onchange?: (value: boolean) => void;
     }
 
@@ -12,6 +13,7 @@
         value = $bindable(false),
         label = 'Default',
         labelledby,
+        disabled = false,
         onchange = () => {},
     }: Props = $props();
 
@@ -24,7 +26,7 @@
 </script>
 
 <div class="flex items-center justify-start mb-1">
-  <label for="toggle-{id}" class="flex items-center cursor-pointer">
+  <label for="toggle-{id}" class="flex items-center {disabled ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}">
     <div use:addRippleEffect class="relative rounded-full overflow-hidden ripple-container rpl-white"
          style="min-width: 56px !important;">
       <input
@@ -33,6 +35,7 @@
           class="sr-only"
           role="switch"
           aria-labelledby={labelledby}
+          disabled={disabled}
           bind:checked={value}
           onchange={change}
       >

@@ -18,6 +18,7 @@ export function compareRows(limits: MeData['limits']): CompareRow[] {
         {label: 'ACC_MULTI', free: free.modes.length > 1 ? 'Есть' : '—', pro: 'Есть'},
         {label: 'ACC_PCT', free: free.pctPeriods.join(' '), pro: `${P_PCT[0]}–${P_PCT[P_PCT.length - 1]}`},
         {label: 'ACC_RATES', free: `${RATES_S.free} с`, pro: `${RATES_S.pro} с`},
+        {label: 'ACC_WEBHOOK', free: '—', pro: 'Есть'},
     ];
 }
 

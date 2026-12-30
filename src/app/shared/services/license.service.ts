@@ -8,6 +8,7 @@ import {changeHash} from "../../core/utils/toolbox.util";
 import {ePages} from "../../core/entities/pages.enum";
 import {me, pro, setMe} from "../../core/store/me.svelte";
 import {loadSignals, signals} from "../../core/store/signals.svelte";
+import {loadWebhook, resetWebhook} from "../../core/store/webhook.svelte";
 import {access} from "../../core/store/access.svelte";
 import {syncPush} from "./pwa.service";
 
@@ -53,6 +54,7 @@ async function activateByKey(raw: string): Promise<void> {
     saveKey(key);
     setMe(d);
     await loadSignals();
+    void loadWebhook();
     void syncPush();
 }
 
@@ -90,6 +92,7 @@ async function keyFromFile(file: File): Promise<string | null> {
 
 function onRevoked(): void {
     forgetKey();
+    resetWebhook();
     cache.clearSignals();
     signals.list = [];
     Object.assign(me, {pro: false, paidUntil: null, plan: null});

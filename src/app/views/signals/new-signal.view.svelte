@@ -11,6 +11,7 @@
     } from "@shared";
     import {me, pro} from "../../core/store/me.svelte";
     import {addSignal} from "../../core/store/signals.svelte";
+    import {loadWebhook, webhook} from "../../core/store/webhook.svelte";
     import {openPro as openProSheet} from "../../core/store/access.svelte";
     import SelectStrategy from "../../shared/lib/select-strategy.popup.svelte";
     import FundThreshold from "../../shared/lib/fund-threshold.popup.svelte";
@@ -115,6 +116,15 @@
 
     $effect(() => {
         ensureLevels(newSignal, t => bySymbol.get(t)?.lastPrice);
+    });
+
+    $effect(() => {
+        if (me.pro && canReachServer() && !webhook.loaded) {
+            untrack(() => void loadWebhook());
+        }
+        if (!newSignalView.webhookAvailable && newSignal.webhook) {
+            newSignal.webhook = false;
+        }
     });
 
     function onTarget(e: Event) {
@@ -298,7 +308,7 @@
 
 <MainTmpl isShowHeader={false} isOverflowScroll={true} isShowFooter={true} bottomPosition={NAV_HEIGHT + (hasLine ? NAV_LINE_HEIGHT : 0)}>
     {#snippet content()}
-        <div class="w-full flex flex-col gap-3 {hasLine ? 'pb-36' : 'pb-31'}">
+        <div class="w-full flex flex-col gap-3 {hasLine ? 'pb-nav-36' : 'pb-nav-31'}">
             <div class="flex flex-row items-center gap-2 pt-1">
                 <button type="button"
                         class="flex items-center justify-center border border-fort-300 rounded-md w-7 h-7 shrink-0 p-1 text-fort-400"
@@ -536,6 +546,19 @@
                         labelledby="repeat_title"
                         onchange={(v) => newSignal.repeat[kind] = v}/>
             </div>
+
+            {#if newSignalView.webhookAvailable}
+                <div class="flex flex-row justify-between items-center gap-2">
+                    <div class="flex flex-col min-w-0">
+                        <span id="webhook_title" class="text-sm-3 leading-sm-4 text-white font-light">{$_('WH_SEND_SIGNAL')}</span>
+                        <span class="text-sm leading-sm text-fort-400 font-light">{$_('WH_SEND_SIGNAL_HINT')}</span>
+                    </div>
+                    <Toggle value={newSignal.webhook}
+                            label=""
+                            labelledby="webhook_title"
+                            onchange={(v) => newSignal.webhook = v}/>
+                </div>
+            {/if}
 
             {@render example(newSignalView.preview)}
         </div>

@@ -4,6 +4,7 @@ import {
 } from "../utils/new-signal.util";
 import {me} from "./me.svelte";
 import {activeCount} from "./signals.svelte";
+import {webhook} from "./webhook.svelte";
 
 export const newSignal: NewSignalState = $state(defaults());
 
@@ -21,8 +22,13 @@ export function resetNewSignal(): void {
 
 export const newSignalView = {
     get activeSlots(): string[] { return activeSlots(newSignal); },
-    get config(): SignalConfig { return toConfig(newSignal, price.ratios, price.value); },
-    get needPro(): string | null { return needProFor(toConfig(newSignal), {pro: me.pro, active: activeCount()}); },
+    get webhookAvailable(): boolean { return me.pro && webhook.configured; },
+    get config(): SignalConfig {
+        return toConfig(me.pro && webhook.configured ? newSignal : {...newSignal, webhook: false}, price.ratios, price.value);
+    },
+    get needPro(): string | null {
+        return needProFor(toConfig({...newSignal, webhook: false}), {pro: me.pro, active: activeCount()});
+    },
     get canCreate(): boolean { return canCreate(newSignal, price.ratios); },
     get preview(): Preview { return preview(newSignal, price.value, price.ratios); },
     get repeatCaption(): string { return repeatCaption(newSignal); },

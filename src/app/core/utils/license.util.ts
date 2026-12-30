@@ -46,6 +46,10 @@ export function keyInput(raw: string): string {
     return formatKey(key);
 }
 
+export function maskKey(key: string): string {
+    return key.replace(/[^-]/g, '*');
+}
+
 export function looksLikeKey(text: string): boolean {
     const key = normalizeKey(text.trim());
     return key.length === KEY_LENGTH && [...key].every(c => KEY_ALPHABET.includes(c));

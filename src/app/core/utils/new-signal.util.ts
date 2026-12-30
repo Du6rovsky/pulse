@@ -1,5 +1,5 @@
 import {
-    coercePeriod, MINUS, PERP_SUFFIX, P_PCT, ratioNum, renderNotification, repeatLabel, strategiesFor, validateConfig,
+    coercePeriod, MINUS, PERP_SUFFIX, P_PCT, ratioNum, renderNotification, repeatLabel, STRATEGIES, strategiesFor, validateConfig,
     FUND_DEFAULT, FUND_MAX, FUND_MIN, FUND_STEP, fundLabel, FREE, needPro, PLAN_NAMES, planDiscount, planPerMonth, type Plan, type PlanId, type Market, type Mode, type RateRow, type NotifyEvent,
     type Dir, type Period, type RatioLevel, type SignalConfig, type SignalKind, type Strategy, type StrategyId,
 } from "@shared";
@@ -25,6 +25,7 @@ export interface NewSignalState {
     abs: boolean;
     pctPeriod: Period;
     repeat: Record<SignalKind, boolean>;
+    webhook: boolean;
     levels: string[];
     levelsFor: string[];
 }
@@ -43,6 +44,7 @@ export function defaults(): NewSignalState {
         strat: {...DEFAULT_STRAT}, period: '15m', fth: FUND_DEFAULT,
         target: '', targetFor: 'BTC', pct: 5, abs: false, pctPeriod: '24h',
         repeat: {price: false, pct: true, strat: true},
+        webhook: false,
         levels: ['', ''], levelsFor: ['', ''],
     };
 }
@@ -153,7 +155,10 @@ export function priceDir(target: number, price: string): Dir {
 
 export function toConfig(s: NewSignalState, ratios: number[] = [], price = ''): SignalConfig {
     const kind = kindOf(s);
-    const base = {market: s.market, mode: s.mode, coins: activeSlots(s), kind, repeat: s.repeat[kind]};
+    const base: SignalConfig = {
+        market: s.market, mode: s.mode, coins: activeSlots(s), kind, repeat: s.repeat[kind],
+        ...(s.webhook ? {webhook: true} : {}),
+    };
 
     if (kind === 'price') {
         const target = parseTarget(s.target);
@@ -234,6 +239,7 @@ export function restoreState(saved: Partial<Record<keyof NewSignalState, unknown
     const fth: unknown = saved.fth;
     const n = typeof fth === 'string' ? parseFloat(fth.replace('±', '').replace('%', '')) : fth;
     s.fth = typeof n === 'number' && n > 0 ? n : FUND_DEFAULT;
+    s.webhook = Boolean(saved.webhook);
     if (!Array.isArray(s.levels)) s.levels = def.levels;
     if (!Array.isArray(s.levelsFor)) s.levelsFor = def.levelsFor;
     return s;
@@ -383,9 +389,10 @@ export function planRows(prices: Plan[]): PlanRow[] {
 export function proBenefits(market: Market, signals: number): string[] {
     return [
         `До ${signals} активных сигналов`,
-        'Все стратегии: объём, ложный пробой, VWAP, RSI, OI, фандинг, ликвидации',
+        `Все ${STRATEGIES.length} стратегий отслеживания`,
         `Связки из 2–3 ${market === 'perp' ? 'фьючерсов' : 'спотов'}`,
         '«Цена %» за любой период от 5m',
+        'Webhook - сигналы на ваш HTTPS-адрес',
     ];
 }
 

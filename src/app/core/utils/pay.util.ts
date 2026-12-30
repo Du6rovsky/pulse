@@ -3,9 +3,9 @@ import type {NewSignalState} from "./new-signal.util";
 
 export const PENDING_KEY = 'pay.pending';
 export const RECEIPT_KEY = 'pay.lastReceipt';
+export const RECEIPT_SHOW_MS = 5 * 60_000;
 export const DRAFT_KEY = 'pay.draft';
 export const REFUND_KEY = 'pay.refund';
-export const REFUND_RECEIPTS_KEY = 'pay.refundReceipts';
 
 const MSK_OFFSET = 3 * 3600_000;
 
@@ -87,12 +87,17 @@ export function dropPending(paymentId: string, store: Store = localStorage): voi
     writePending(readPending(store).filter(x => x.paymentId !== paymentId), store);
 }
 
-export function readReceipt(store: Store = localStorage): FiscalReceipt | null {
-    return read<FiscalReceipt>(store, RECEIPT_KEY);
+export function readReceipts(store: Store = localStorage): FiscalReceipt[] {
+    const v = read<unknown>(store, RECEIPT_KEY);
+    return Array.isArray(v) ? v as FiscalReceipt[] : [];
 }
 
-export function writeReceipt(r: FiscalReceipt, store: Store = localStorage): void {
-    write(store, RECEIPT_KEY, r);
+export function writeReceipts(list: FiscalReceipt[], store: Store = localStorage): void {
+    write(store, RECEIPT_KEY, list.length ? list : null);
+}
+
+export function freshReceipts(list: FiscalReceipt[], now: number = Date.now()): FiscalReceipt[] {
+    return list.length && now - list[0].at * 1000 < RECEIPT_SHOW_MS ? list : [];
 }
 
 export function readRefund(store: Store = localStorage): boolean {
@@ -101,15 +106,6 @@ export function readRefund(store: Store = localStorage): boolean {
 
 export function writeRefund(on: boolean, store: Store = localStorage): void {
     write(store, REFUND_KEY, on || null);
-}
-
-export function readRefundReceipts(store: Store = localStorage): FiscalReceipt[] {
-    const v = read<unknown>(store, REFUND_RECEIPTS_KEY);
-    return Array.isArray(v) ? v as FiscalReceipt[] : [];
-}
-
-export function writeRefundReceipts(list: FiscalReceipt[], store: Store = localStorage): void {
-    write(store, REFUND_RECEIPTS_KEY, list.length ? list : null);
 }
 
 export function readDraft(store: Store = localStorage): NewSignalState | null {

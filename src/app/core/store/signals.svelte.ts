@@ -38,6 +38,23 @@ export async function removeSignal(id: string): Promise<boolean> {
     return true;
 }
 
+export async function toggleSignalWebhook(id: string, webhook: boolean): Promise<boolean> {
+    try {
+        const updated = await request<SignalRecord>('sig.update', {id, webhook});
+        signals.list = signals.list.map(r => r.id === updated.id ? updated : r);
+        cache.saveSignals(signals.list);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+export function clearSignalsWebhook(): void {
+    if (!signals.list.some(r => r.webhook)) return;
+    signals.list = signals.list.map(r => r.webhook ? {...r, webhook: false} : r);
+    cache.saveSignals(signals.list);
+}
+
 export function applyHit(d: SigHitData): void {
     const rec = signals.list.find(r => r.id === d.id);
     if (!rec) return;

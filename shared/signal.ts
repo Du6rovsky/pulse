@@ -24,6 +24,7 @@ export interface SignalConfig {
     pct?: number;
     abs?: boolean;
     repeat: boolean;
+    webhook?: boolean;
 }
 
 export interface SignalRecord extends SignalConfig {
@@ -35,7 +36,7 @@ export interface SignalRecord extends SignalConfig {
 }
 
 export type ConfigError =
-    'market' | 'mode' | 'coins' | 'kind' | 'strat' | 'period' | 'threshold' | 'levels' | 'target' | 'pct' | 'repeat';
+    'market' | 'mode' | 'coins' | 'kind' | 'strat' | 'period' | 'threshold' | 'levels' | 'target' | 'pct' | 'repeat' | 'webhook';
 
 export type ValidateResult = {ok: true} | {ok: false; error: ConfigError};
 
@@ -67,6 +68,7 @@ export function validateConfig(c: SignalConfig): ValidateResult {
         || new Set(c.coins).size !== c.coins.length) return fail('coins');
     if (!KINDS.includes(c.kind) || (c.kind !== 'strat' && c.mode !== 1)) return fail('kind');
     if (typeof c.repeat !== 'boolean') return fail('repeat');
+    if (c.webhook !== undefined && typeof c.webhook !== 'boolean') return fail('webhook');
 
     if (c.kind !== 'strat' && c.stratId !== undefined) return fail('strat');
     if (c.kind !== 'price' && (c.target !== undefined || c.dir !== undefined)) return fail('target');

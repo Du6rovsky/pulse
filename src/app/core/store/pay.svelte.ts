@@ -2,7 +2,7 @@ import type {FiscalReceipt, PayCreateData, PlanId} from "@shared";
 
 export type PaySheet = 'sbp' | 'active' | 'receipt' | null;
 
-export type ReceiptFrom = 'active' | 'access';
+export type ReceiptFrom = 'active' | 'access' | 'refunded';
 
 export const pay = $state({
     sheet: null as PaySheet,
@@ -13,9 +13,8 @@ export const pay = $state({
     error: '',
     paidId: '',
     receipt: null as FiscalReceipt | null,
-    receiptFor: '',
     receiptFrom: 'active' as ReceiptFrom,
     receipts: [] as FiscalReceipt[],
     receiptAt: 0,
-    refunds: null as FiscalReceipt[] | null,
+    lastReceipts: null as FiscalReceipt[] | null,
 });

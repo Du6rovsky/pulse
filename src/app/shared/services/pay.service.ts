@@ -3,7 +3,7 @@ import {
     type RefundsData,
 } from "@shared";
 import {
-    addPending, dropPending, payAction, readDraft, readPending, readRefund, writeDraft, writeReceipt, writeRefund, writeRefundReceipts,
+    addPending, dropPending, payAction, readDraft, readPending, readRefund, writeDraft, writeReceipts, writeRefund,
 } from "../../core/utils/pay.util";
 import {pay, type ReceiptFrom} from "../../core/store/pay.svelte";
 import {access} from "../../core/store/access.svelte";
@@ -67,8 +67,8 @@ async function payNow(): Promise<void> {
 function keepReceipt(d: PayUpdateData): void {
     if (!d.receipt || d.paymentId !== pay.paidId) return;
     pay.receipt = d.receipt;
-    pay.receiptFor = d.paymentId;
-    writeReceipt(d.receipt);
+    pay.lastReceipts = [d.receipt];
+    writeReceipts([d.receipt]);
 }
 
 function forget(paymentId: string): void {
@@ -105,7 +105,7 @@ async function onPayUpdate(d: PayUpdateData): Promise<void> {
 }
 
 async function checkPay(): Promise<void> {
-    const ids = [...readPending().map(p => p.paymentId),pay.paidId && pay.receiptFor !== pay.paidId ? pay.paidId : ''];
+    const ids = [...readPending().map(p => p.paymentId),pay.paidId && !pay.receipt ? pay.paidId : ''];
     for (const paymentId of new Set(ids.filter(Boolean))) {
         try {
             await onPayUpdate(await request<PayUpdateData>('pay.status', {paymentId}));
@@ -164,9 +164,14 @@ async function disablePro(): Promise<void> {
     access.error = '';
     try {
         const d = await request<DisableQuoteData>('lic.disable', {amountRub: access.refundRub});
-        if (d.amountRub > 0) writeRefund(true);
-        access.refundRub = 0;
-        if (access.sheet === 'disable') access.sheet = 'access';
+        access.refundRub = d.amountRub;
+        access.refundUntil = d.until ?? 0;
+        if (d.amountRub > 0) {
+            writeRefund(true);
+            writeReceipts([]);
+            pay.lastReceipts = [];
+        }
+        if (access.sheet === 'disable') access.sheet = d.amountRub > 0 ? 'refunded' : 'access';
     } catch (e) {
         const err = e as Partial<ErrData>;
         access.error = err?.message ?? '';
@@ -190,8 +195,8 @@ async function checkRefunds(): Promise<void> {
 function onRefunds(d: RefundsData): void {
     if (d.status === 'pending') return;
     if (d.status === 'done') {
-        writeRefundReceipts(d.receipts);
-        pay.refunds = d.receipts;
+        writeReceipts(d.receipts);
+        pay.lastReceipts = d.receipts;
     }
     writeRefund(false);
 }
@@ -202,11 +207,11 @@ function payBack(): void {
         access.back = true;
         access.sheet = 'key';
     } else if (pay.sheet === 'receipt') {
-        if (pay.receiptFrom === 'access') {
-            pay.sheet = null;
-            access.sheet = 'access';
-        } else {
+        if (pay.receiptFrom === 'active') {
             pay.sheet = 'active';
+        } else {
+            pay.sheet = null;
+            access.sheet = pay.receiptFrom;
         }
     }
 }

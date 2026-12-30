@@ -1,25 +1,33 @@
 <script lang="ts">
-    import type {ErrData, PlanId} from "@shared";
+    import type {ErrData, FiscalReceipt, PlanId} from "@shared";
     import {access, accessBack, closeAccess, openPro, openRestore, type AccessSheet} from "../../core/store/access.svelte";
     import {me, pro} from "../../core/store/me.svelte";
     import {pay} from "../../core/store/pay.svelte";
     import {canReachServer} from "../../core/store/connection.svelte";
     import {canLogin, compareRows, fileError, QR_TYPES} from "../../core/utils/access.util";
-    import {keyInput} from "../../core/utils/license.util";
-    import {dateLong, readReceipt, readRefundReceipts} from "../../core/utils/pay.util";
+    import {keyInput, maskKey} from "../../core/utils/license.util";
+    import {dateLong, freshReceipts, readReceipts} from "../../core/utils/pay.util";
     import {rubNum} from "../../core/utils/new-signal.util";
     import {addRippleEffect} from "../../core/utils/toolbox.util";
     import {activateByKey, ensureKey, getKey, keyFromFile} from "../services/license.service";
+    import {
+        formatWebhookCall, formatWebhookTest, webhookErrMsg, type WebhookCallDisplay,
+    } from "../../core/utils/webhook.util";
+    import {loadWebhook, testWebhook, toggleWebhook, webhook} from "../../core/store/webhook.svelte";
     import {disablePro, loadDisableQuote, openDisable, openReceipt, startPay} from "../services/pay.service";
+    import {fmtDateTime} from "../../core/utils/signal-card.util";
+    import WebhookPopup from "./webhook.popup.svelte";
     import ProPopup from "./pro.popup.svelte";
     import KeyPopup from "./key.popup.svelte";
     import Popup from "./popup-tmpl.component.svelte";
+    import Loader from "./loader.svelte";
+    import Toggle from "./toggle.svelte";
     import {icons} from "../../assets/icons/icons";
     import {_} from "../../core/utils/i18";
     import {untrack} from "svelte";
 
     const COPIED_MS = 1400;
-    const checkIcn = icons().check;
+    const {check: checkIcn, eye: eyeIcn, eyeOff: eyeOffIcn} = icons();
     const BTN_SEC = 'h-11 rounded-lg border border-fort-300 text-sm-4 font-light';
 
     let proModal = $state<Popup>(null);
@@ -29,10 +37,31 @@
     let rows = $derived(compareRows(me.limits));
     let until = $derived(me.paidUntil ? dateLong(me.paidUntil) : '');
     let ownKey = $derived(access.sheet === 'access' && me.pro ? getKey() ?? '' : '');
-    let receipt = $derived(access.sheet === 'access' && me.pro ? pay.receipt ?? readReceipt() : null);
-    let refundReceipts = $derived(access.sheet === 'access' ? pay.refunds ?? readRefundReceipts() : []);
+    let keyShown = $state(false);
+    let keyGroups = $derived((keyShown ? ownKey : maskKey(ownKey)).split('-'));
+    let receipts = $derived(access.sheet === 'access' && me.pro ? freshReceipts(pay.lastReceipts ?? readReceipts()) : []);
+    let refundReceipts = $derived(pay.lastReceipts ?? []);
     let copied = $state(false);
     let copiedTimer: ReturnType<typeof setTimeout>;
+    let whToggleBusy = $state(false);
+    let whToggleState = $state<boolean | null>(null);
+    let whTestResult = $state<WebhookCallDisplay | null>(null);
+    let whNote = $state('');
+
+    let whEnabled = $derived(whToggleState ?? webhook.enabled);
+    let whStatusText = $derived(
+        webhook.pausedReason === 'consecutive_failures'
+            ? $_('WH_PAUSED', {values: {n: webhook.failStreak || 10}})
+            : webhook.enabled ? $_('WH_ACTIVE') : $_('WH_DISABLED'),
+    );
+    let whStatusClass = $derived(
+        webhook.pausedReason === 'consecutive_failures'
+            ? 'text-error-250'
+            : webhook.enabled ? 'text-cyan-200' : 'text-fort-400',
+    );
+    let whLastDisplay = $derived(
+        whTestResult ?? (webhook.lastStatus !== null ? formatWebhookCall(webhook.lastStatus, webhook.lastMs) : null),
+    );
 
     let rk = $state('');
     let note = $state('');
@@ -55,6 +84,11 @@
             if (s === 'pro' && prev !== 'pro') proModal?.toShow(back ? access.plan : null);
             if (s === 'key' && prev !== 'key') keyModal?.toShow(back);
             if (s === 'restore' && !locked) setNote('');
+            if (s === 'access' || prev === 'access') {
+                keyShown = false;
+                whTestResult = null;
+                whNote = '';
+            }
             prev = s;
         });
     });
@@ -62,7 +96,12 @@
     $effect(() => {
         const show = access.sheet === 'access' && me.pro;
         const reach = online;
-        if (show) untrack(() => loadDisableQuote(reach));
+        if (show) {
+            untrack(() => {
+                loadDisableQuote(reach);
+                if (reach) void loadWebhook();
+            });
+        }
     });
 
     async function toKey(plan: PlanId) {
@@ -96,16 +135,9 @@
         copiedTimer = setTimeout(() => copied = false, COPIED_MS);
     }
 
-    function toReceipt() {
-        pay.receipt = receipt;
-        closeAccess('access');
-        openReceipt('access');
-    }
-
-    function toRefundReceipt() {
-        const list = refundReceipts;
-        closeAccess('access');
-        openReceipt('access', list);
+    function toReceipt(from: 'access' | 'refunded', list: FiscalReceipt[]) {
+        closeAccess(from);
+        openReceipt(from, list);
     }
 
     function setNote(text: string, err = false) {
@@ -176,6 +208,32 @@
         await login();
     }
 
+    function resolveWhErr(err: Partial<ErrData>): string {
+        const m = webhookErrMsg(err);
+        return m.key ? $_(m.key, m.values ? {values: m.values} : undefined) : (m.raw ?? '');
+    }
+
+    async function onToggleWebhook(next: boolean) {
+        if (!online || webhook.busy || whToggleBusy) return;
+        whToggleBusy = true;
+        whToggleState = next;
+        whNote = '';
+        whTestResult = null;
+        const res = await toggleWebhook(next);
+        whToggleState = null;
+        whToggleBusy = false;
+        if (!res.ok) whNote = resolveWhErr(res.err);
+    }
+
+    async function runQuickTest() {
+        if (!online || !webhook.configured || webhook.testing || webhook.busy) return;
+        whNote = '';
+        whTestResult = null;
+        const res = await testWebhook();
+        if (res.ok) whTestResult = formatWebhookTest(res.data);
+        else whNote = resolveWhErr(res.err);
+    }
+
     function closeRestored() {
         closeAccess('restored');
         if (pro.pendingCreate) pro.resumed++;
@@ -202,12 +260,19 @@
     onback={accessBack}
     onclose={() => closeAccess('key')}/>
 
+<WebhookPopup
+    isShow={access.sheet === 'webhook'}
+    onback={accessBack}
+    onclose={() => closeAccess('webhook')}/>
+
 <Popup isShow={access.sheet === 'access'}
+       is_swipe_content={false}
        onclose={() => closeAccess('access')}
        title={$_('ACCESS')}
        subtitle={me.pro ? $_('ACC_PRO_UNTIL', {values: {at: until}}) : $_('ACC_FREE_PLAN')}>
     {#snippet content()}
-        <div class="flex flex-col gap-3 px-1 pb-2">
+        <div class="max-h-[78vh] overflow-y-auto px-1 pb-2">
+            <div class="flex flex-col gap-3">
             <div class="grid grid-cols-[minmax(0,1fr)_5.25rem_4.5rem] border border-fort-300 rounded-lg overflow-hidden text-sm leading-sm font-light"
                  role="table"
                  aria-label={$_('ACC_TABLE')}>
@@ -235,26 +300,86 @@
                     </button>
                 {/if}
 
-                <div class="flex flex-col gap-2 p-3 rounded-lg border border-fort-300">
-                    <span class="text-sm leading-sm text-fort-400 font-light">{$_('KEY_LABEL')}</span>
-                    <div class="num text-md leading-md text-white font-bold select-all">
-                        {#each ownKey.split('-') as g, i}<span class="whitespace-nowrap">{g}{i < 4 ? '-' : ''}</span><wbr>{/each}
+                <div class="flex flex-row items-center gap-2 p-3 rounded-lg border border-fort-300">
+                    <div class="flex-1 min-w-0 flex flex-col gap-2">
+                        <span class="text-sm leading-sm text-fort-400 font-light">{$_('KEY_LABEL')}</span>
+                        <div class="num text-md leading-md text-white font-bold {keyShown ? 'select-all' : ''}">
+                            {#each keyGroups as g, i}<span class="whitespace-nowrap">{g}{i < keyGroups.length - 1 ? '-' : ''}</span><wbr>{/each}
+                        </div>
                     </div>
+                    <button type="button"
+                            class="flex items-center justify-center w-7 h-7 shrink-0 p-1 rounded-md text-fort-400 overflow-hidden ripple-container rpl-white"
+                            aria-label={$_(keyShown ? 'HIDE_KEY' : 'SHOW_KEY')}
+                            aria-pressed={keyShown}
+                            use:addRippleEffect
+                            onclick={() => keyShown = !keyShown}>
+                        <i class="h-5 w-5">
+                            {@html keyShown ? eyeOffIcn : eyeIcn}
+                        </i>
+                    </button>
                 </div>
 
+                {#if !webhook.loaded && online}
+                    <div class="h-11 rounded-lg bg-fort-300 animate-pulse"></div>
+                {:else if !webhook.configured}
+                    <button type="button"
+                            class="{BTN_SEC} {online ? 'text-white' : 'text-fort-400'}"
+                            disabled={!online}
+                            onclick={() => access.sheet = 'webhook'}>
+                        {$_('WH_CONNECT')}
+                    </button>
+                {:else}
+                    <div class="flex flex-col gap-2 p-3 rounded-lg border border-fort-300">
+                        <div class="flex flex-row items-center justify-between gap-2">
+                            <div class="flex-1 min-w-0 flex flex-col gap-0.5">
+                                <span id="wh_block_title" class="text-sm-3 leading-sm-4 text-white font-light">{$_('WH_TITLE')}</span>
+                                <span class="text-xs-3 leading-xs-3 font-light {whStatusClass}">{whStatusText}</span>
+                            </div>
+                            <Toggle value={whEnabled}
+                                    label=""
+                                    labelledby="wh_block_title"
+                                    disabled={!online || webhook.busy || whToggleBusy}
+                                    onchange={(v) => void onToggleWebhook(v)}/>
+                        </div>
+
+                        {#if webhook.urlMaskedOrHost}
+                            <span class="num text-xs-3 leading-sm text-fort-500 truncate">{webhook.urlMaskedOrHost}</span>
+                        {/if}
+
+                        {#if whLastDisplay}
+                            <span class="num text-xs-3 leading-sm font-light {whLastDisplay.ok ? 'text-fort-400' : 'text-error-250'}">
+                                {$_(whLastDisplay.key, {values: whLastDisplay.values})}{#if webhook.lastAt} · {fmtDateTime(webhook.lastAt)}{/if}
+                            </span>
+                        {/if}
+
+                        {#if whNote}
+                            <span class="text-xs-3 leading-sm text-error-250 font-light" role="alert">{whNote}</span>
+                        {/if}
+
+                        <div class="grid grid-cols-2 gap-2 pt-0.5">
+                            <button type="button"
+                                    class="h-9 flex items-center justify-center gap-1.5 rounded-lg border border-fort-300 text-sm font-light
+                                           {online && !webhook.testing && !webhook.busy ? 'text-white' : 'text-fort-400'}
+                                           overflow-hidden ripple-container rpl-white"
+                                    disabled={!online || webhook.testing || webhook.busy}
+                                    use:addRippleEffect
+                                    onclick={runQuickTest}>
+                                {#if webhook.testing}
+                                    <Loader/>
+                                {/if}
+                                {$_('WH_TEST')}
+                            </button>
+                            <button type="button"
+                                    class="h-9 rounded-lg border border-fort-300 text-sm font-light {online ? 'text-white' : 'text-fort-400'}"
+                                    disabled={!online}
+                                    onclick={() => access.sheet = 'webhook'}>
+                                {$_('WH_CONFIGURE')}
+                            </button>
+                        </div>
+                    </div>
+                {/if}
+
                 <span class="text-sm leading-sm text-fort-400 font-light">{$_('ACC_PRO_FINE')}</span>
-
-                {#if receipt}
-                    <button type="button" class="{BTN_SEC} text-white" onclick={toReceipt}>
-                        {$_('OPEN_RECEIPT')}
-                    </button>
-                {/if}
-
-                {#if refundReceipts.length}
-                    <button type="button" class="{BTN_SEC} text-white" onclick={toRefundReceipt}>
-                        {$_('REFUND_RECEIPT')}
-                    </button>
-                {/if}
 
                 <div class="grid grid-cols-2 gap-2">
                     <button type="button" class="{BTN_SEC} text-white overflow-hidden ripple-container rpl-white" use:addRippleEffect onclick={copyKey}>
@@ -267,6 +392,12 @@
                         {$_('RENEW')}
                     </button>
                 </div>
+
+                {#if receipts.length}
+                    <button type="button" class="{BTN_SEC} text-white" onclick={() => toReceipt('access', receipts)}>
+                        {$_(receipts[0].kind === 'income_return' ? 'REFUND_RECEIPT' : 'PAY_RECEIPT')}
+                    </button>
+                {/if}
             {:else}
                 <span class="text-sm leading-sm text-fort-400 font-light">{$_('ACC_FREE_FINE')}</span>
 
@@ -281,13 +412,8 @@
                         {$_('BUY_PRO')}
                     </button>
                 </div>
-
-                {#if refundReceipts.length}
-                    <button type="button" class="{BTN_SEC} text-white" onclick={toRefundReceipt}>
-                        {$_('REFUND_RECEIPT')}
-                    </button>
-                {/if}
             {/if}
+            </div>
         </div>
     {/snippet}
 </Popup>
@@ -319,6 +445,44 @@
             {#if access.error}
                 <span class="text-sm leading-sm text-error-250 font-light" role="alert">{access.error}</span>
             {/if}
+        </div>
+    {/snippet}
+</Popup>
+
+<Popup isShow={access.sheet === 'refunded'} is_closable={false} onclose={() => closeAccess('refunded')}>
+    {#snippet content()}
+        <div class="flex flex-col gap-3 px-1 pt-2 pb-2">
+            <span class="w-9 h-9 p-2 rounded-full bg-cyan-400/15 text-cyan-200">
+                {@html checkIcn}
+            </span>
+
+            <div class="flex flex-col gap-0.5">
+                <h2 class="text-lg leading-lg text-white font-light">{$_('REFUND_DONE')}</h2>
+                <span class="text-sm leading-sm text-fort-400 font-light">
+                    {$_('DISABLE_PRO_UNTIL', {values: {at: dateLong(access.refundUntil)}})}
+                </span>
+            </div>
+
+            <span class="text-sm leading-sm text-fort-400 font-light">
+                {$_('DISABLE_REFUND', {values: {sum: rubNum(access.refundRub)}})}
+            </span>
+
+            <div class="grid grid-cols-2 gap-2">
+                <button type="button"
+                        class="h-11 flex items-center justify-center gap-2 rounded-lg border border-fort-300 text-sm-4 font-light {refundReceipts.length ? 'text-white' : 'text-fort-400'}"
+                        disabled={!refundReceipts.length}
+                        onclick={() => toReceipt('refunded', refundReceipts)}>
+                    {#if !refundReceipts.length}
+                        <Loader/>
+                    {/if}
+                    {$_('REFUND_RECEIPT')}
+                </button>
+                <button type="button"
+                        class="h-11 rounded-lg text-sm-4 bg-cyan-400 text-fort-100"
+                        onclick={() => closeAccess('refunded')}>
+                    {$_('OK')}
+                </button>
+            </div>
         </div>
     {/snippet}
 </Popup>

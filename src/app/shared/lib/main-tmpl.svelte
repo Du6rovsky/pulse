@@ -167,7 +167,7 @@
 
 <div class="main-tmpl absolute inset-0 px-safe pt-safe flex flex-col items-center overflow-hidden" id="main-tmpl">
     <div class="grow w-full z-10 {isOverflowScroll ? 'overflow-auto' : 'overflow-hidden'} overscroll-y-none
-                no-scrollbar pb-safe mb-safe-nav max-w-md">
+                no-scrollbar pb-safe max-w-md">
 
         {#if isShowHeader}
             <div class="sticky top-0"

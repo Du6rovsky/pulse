@@ -1,8 +1,9 @@
 <script lang="ts">
     import type {NewSignalState} from "../../core/utils/new-signal.util";
-    import type {Market} from "@shared";
+    import type {Market, SignalRecord} from "@shared";
     import {newSignal} from "../../core/store/new-signal.svelte";
-    import {activeCount, loadSignals, removeSignal, signals} from "../../core/store/signals.svelte";
+    import {activeCount, loadSignals, removeSignal, signals, toggleSignalWebhook} from "../../core/store/signals.svelte";
+    import {webhook} from "../../core/store/webhook.svelte";
     import {canReachServer, connection} from "../../core/store/connection.svelte";
     import {connNotice, isDim, statusLine} from "../../core/utils/connection-ui.util";
     import ConnectionNotice from "../../shared/lib/connection-notice.svelte";
@@ -26,6 +27,7 @@
 
     let draft = $state<NewSignalState | null>(pro.restored ? newSignal : null);
     let deleting = $state<string | null>(null);
+    let togglingWebhook = $state<string | null>(null);
     let installOpen = $state(false);
     let gateOpen = $state(false);
 
@@ -76,6 +78,13 @@
         await removeSignal(id);
         deleting = null;
     }
+
+    async function toToggleWebhook(rec: SignalRecord) {
+        if (togglingWebhook || !canReachServer()) return;
+        togglingWebhook = rec.id;
+        await toggleSignalWebhook(rec.id, !rec.webhook);
+        togglingWebhook = null;
+    }
 </script>
 
 {#if isCreate}
@@ -86,7 +95,7 @@
 
     <MainTmpl isShowHeader={false} isOverflowScroll={true}>
         {#snippet content()}
-            <div class="w-full flex flex-col gap-2 {hasLine ? 'pb-40' : 'pb-35'}">
+            <div class="w-full flex flex-col gap-2 {hasLine ? 'pb-nav-40' : 'pb-nav-35'}">
                 <div class="flex flex-row items-center gap-2 pt-1 min-h-8">
                     <h1 class="grow min-w-0 truncate text-sm-3 text-white font-light">
                         {$_('SIGNALS')}
@@ -155,6 +164,9 @@
                                         onpaused={() => openPro(rec.market)}
                                         ondelete={() => toDeleteSignal(rec.id)}
                                         canDelete={!deleting && canReachServer()}
+                                        showWebhook={me.pro && webhook.configured && !rec.paused}
+                                        ontoggleWebhook={() => toToggleWebhook(rec)}
+                                        canToggleWebhook={!togglingWebhook && canReachServer()}
                                         dim={dim}/>
                         {/each}
                     </div>

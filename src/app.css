@@ -51,6 +51,10 @@
     }
 }
 
+@utility pb-nav-* {
+    padding-bottom: calc(var(--spacing) * --value(integer) + env(safe-area-inset-bottom) / 2);
+}
+
 @theme {
     --font-serif: "Helvetica", "sans-serif";
     --color-fort-100: #212327;

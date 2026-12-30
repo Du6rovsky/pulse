@@ -10,6 +10,9 @@
         onpaused?: () => void;
         ondelete?: () => void;
         canDelete?: boolean;
+        showWebhook?: boolean;
+        ontoggleWebhook?: () => void;
+        canToggleWebhook?: boolean;
         dim?: boolean;
     }
 
@@ -18,6 +21,9 @@
         onpaused = () => {},
         ondelete,
         canDelete = true,
+        showWebhook = false,
+        ontoggleWebhook,
+        canToggleWebhook = true,
         dim = false,
     }: Props = $props();
 
@@ -59,13 +65,35 @@
             <span class="text-slate-400 text-xs-3 leading-xs-3 font-light">{QUOTE_LABEL[rec.market]}</span>
         </span>
 
-        <span class="num shrink-0 flex flex-row items-center gap-1 text-xs-3 leading-xs-3
-                     {rec.hits > 0 ? 'text-cyan-200' : 'text-fort-400'} {dim ? 'opacity-50' : ''}"
-              title={$_('HITS')}
-              aria-label="{$_('HITS')}: {rec.hits}">
-            <svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M6 0L0.8 7H4.6L3.8 12L9.2 4.8H5.4Z" fill="currentColor"/></svg>
-            <span>{rec.hits}</span>
-        </span>
+        <div class="flex flex-row items-center gap-1.5 shrink-0">
+            {#if showWebhook && ontoggleWebhook && !rec.paused}
+                <button type="button"
+                        class="num px-1.5 py-0.5 rounded-sm text-xs-2 leading-sm font-bold tracking-wide disabled:opacity-40
+                               {rec.webhook ? 'bg-cyan-400/15 text-cyan-200 border border-cyan-400/30' : 'border border-fort-300 text-fort-400'}
+                               overflow-hidden ripple-container rpl-white"
+                        aria-pressed={!!rec.webhook}
+                        aria-label={$_(rec.webhook ? 'WH_CARD_OFF' : 'WH_CARD_ON')}
+                        title={$_(rec.webhook ? 'WH_CARD_OFF' : 'WH_CARD_ON')}
+                        disabled={!canToggleWebhook}
+                        use:addRippleEffect
+                        onclick={ontoggleWebhook}>
+                    WH
+                </button>
+            {:else if rec.webhook}
+                <span class="num px-1 py-0.5 rounded-sm text-xs-2 leading-sm font-bold tracking-wide bg-cyan-400/15 text-cyan-200"
+                      title={$_('WH_CARD_BADGE')}>
+                    WH
+                </span>
+            {/if}
+
+            <span class="num shrink-0 flex flex-row items-center gap-1 text-xs-3 leading-xs-3
+                         {rec.hits > 0 ? 'text-cyan-200' : 'text-fort-400'} {dim ? 'opacity-50' : ''}"
+                  title={$_('HITS')}
+                  aria-label="{$_('HITS')}: {rec.hits}">
+                <svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M6 0L0.8 7H4.6L3.8 12L9.2 4.8H5.4Z" fill="currentColor"/></svg>
+                <span>{rec.hits}</span>
+            </span>
+        </div>
     </div>
 
     <div class="flex flex-col min-w-0">
